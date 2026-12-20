@@ -40,6 +40,7 @@ vi.mock('../../../utility/db.js', () => ({
     findUserById: vi.fn(),
     createAnalyticsJob: vi.fn(),
     addFeedback: vi.fn(),
+    getBannedIps: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('../../../utility/storage.js', () => ({

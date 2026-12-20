@@ -20,6 +20,8 @@ vi.mock('../../../utility/db.js', () => ({
     getUserVideos: vi.fn(() => Promise.resolve([])),
     deleteUserVideo: vi.fn(() => Promise.resolve()),
     findVideoByKey: vi.fn(),
+    getBannedEmails: vi.fn(() => Promise.resolve([])),
+    getBannedIps: vi.fn(() => Promise.resolve([])),
 }));
 
 vi.mock('../../../utility/email.js', () => ({

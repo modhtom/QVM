@@ -1,11 +1,21 @@
 import fs from "fs";
 import { readdir, stat } from "fs";
-import { join } from "path";
+import path, { join } from "path";
 
 const RETRY_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 200;
 
+function isSafeDeleteTarget(filePath) {
+  const resolved = path.resolve(filePath);
+  const allowedRoots = [path.resolve("Data"), path.resolve("Output_Video")];
+  return allowedRoots.some(root => resolved.startsWith(root + path.sep));
+}
+
 async function safeUnlink(filePath) {
+  if (!isSafeDeleteTarget(filePath)) {
+    console.warn(`Blocked deletion outside allowed directories: ${filePath}`);
+    return;
+  }
   for (let attempt = 1; attempt <= RETRY_ATTEMPTS; attempt++) {
     try {
       await fs.promises.unlink(filePath);

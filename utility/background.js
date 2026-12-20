@@ -108,6 +108,9 @@ export async function getBackgroundPath(newBackground, videoNumber, len, crop, v
                 throw new Error(ssrfError);
         }
         if (typeof videoNumber === 'string' && videoNumber.startsWith('uploads/')) {
+            if (videoNumber.includes('..')) {
+                throw new Error("Path traversal detected: Invalid cloud background key");
+            }
             console.log(`Downloading cloud background: ${videoNumber}`);
             const tempDir = jobTempDir || path.resolve("Data/temp");
             if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
@@ -126,7 +129,8 @@ export async function getBackgroundPath(newBackground, videoNumber, len, crop, v
                 path.resolve('Data/temp'),
                 jobTempDir ? path.resolve(jobTempDir) : null
             ].filter(Boolean);
-            const isSimpleFilename = !videoNumber.includes('/') && !videoNumber.includes('\\');
+            const allowedLocalExts = ['.mp4', '.webm', '.mov', '.avi', '.mkv', '.jpg', '.jpeg', '.png', '.webp', '.gif'];
+            const isSimpleFilename = !videoNumber.includes('/') && !videoNumber.includes('\\') && allowedLocalExts.includes(path.extname(videoNumber).toLowerCase());
             const isInsideAllowed = allowedRoots.some(root => resolvedPath.startsWith(root + path.sep) || resolvedPath === root);
             
             if (!isSimpleFilename && !isInsideAllowed) {

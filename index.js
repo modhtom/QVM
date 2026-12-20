@@ -184,6 +184,7 @@ app.use(generalLimiter);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.resolve(__dirname, "public")));
 app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/admin/login', authLimiter);
 app.use('/api/admin', adminRoutes);
 
 app.use((req, res, next) => {

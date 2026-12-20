@@ -1,8 +1,8 @@
 import { getBannedIps } from './db.js';
 import { logger } from './logger.js';
 
-const SQLI_REGEX = /(union.*select|select.*from|insert.*into|drop.*table|update.*set|delete.*from|--|#|\/\*|\*\/|@@version|waitfor.*delay)/i;
-const XSS_REGEX = /(<script.*?>.*?<\/script>|javascript:|onerror=|onload=|eval\(|document\.cookie)/i;
+const SQLI_REGEX = /(union[\s\S]{1,100}?select|select[\s\S]{1,100}?from|insert[\s\S]{1,100}?into|drop[\s\S]{1,100}?table|update[\s\S]{1,100}?set|delete[\s\S]{1,100}?from|--|#|\/\*|\*\/|@@version|waitfor[\s\S]{1,50}?delay)/i;
+const XSS_REGEX = /(<script\b[^>]*>|javascript:|onerror\s*=|onload\s*=|eval\s*\(|document\.cookie)/i;
 
 export async function wafMiddleware(req, res, next) {
     try {

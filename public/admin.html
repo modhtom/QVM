@@ -749,10 +749,19 @@
       }
     }
 
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     async function fetchLogs() {
       const type = document.getElementById('logType').value;
       try {
-        const res = await fetch(`/api/admin/logs?type=${type}&lines=100`, {
+        const res = await fetch(`/api/admin/logs?type=${encodeURIComponent(type)}&lines=100`, {
           headers: { 'Authorization': authHeader }
         });
         if (res.status === 401 || res.status === 403) return logout();
@@ -763,15 +772,15 @@
         if (data.logs && data.logs.length > 0) {
           data.logs.forEach(log => {
             if (typeof log === 'object' && log.level) {
-              const lvl = log.level.toLowerCase();
+              const lvl = String(log.level).toLowerCase();
               const levelClass = lvl === 'error' ? 'log-error' : (lvl === 'warn' ? 'log-warn' : 'log-info');
               html += `<div class="log-line">
-                  <span class="log-timestamp">${log.timestamp || new Date().toISOString()}</span>
-                  <span class="${levelClass}">[${log.level.toUpperCase()}]</span>
-                  <span class="log-msg">${log.message}</span>
+                  <span class="log-timestamp">${escapeHtml(log.timestamp || new Date().toISOString())}</span>
+                  <span class="${levelClass}">[${escapeHtml(String(log.level).toUpperCase())}]</span>
+                  <span class="log-msg">${escapeHtml(log.message)}</span>
                 </div>`;
             } else {
-              html += `<div class="log-line"><span class="log-msg">${JSON.stringify(log)}</span></div>`;
+              html += `<div class="log-line"><span class="log-msg">${escapeHtml(JSON.stringify(log))}</span></div>`;
             }
           });
         } else {
@@ -798,22 +807,23 @@
         const tbody = document.getElementById('usersTableBody');
         tbody.innerHTML = '';
         data.users.forEach(u => {
+          const safeId = Number(u.id);
           const status = u.isBanned ? '<span style="color:var(--danger)">Banned</span>' 
                        : (u.isVerified ? '<span style="color:var(--success)">Verified</span>' : '<span style="color:var(--warning)">Unverified</span>');
           
           let actionBtn = u.isBanned 
-            ? `<button onclick="unbanUser(${u.id})" class="admin-btn">Unban</button>` 
-            : `<button onclick="banUser(${u.id})" class="admin-btn danger-btn">Ban</button>`;
+            ? `<button onclick="unbanUser(${safeId})" class="admin-btn">Unban</button>` 
+            : `<button onclick="banUser(${safeId})" class="admin-btn danger-btn">Ban</button>`;
             
           if (!u.isBanned && !u.isVerified) {
-              actionBtn += ` <button onclick="resendVerification(${u.id})" class="admin-btn" style="margin-left:5px;">Resend Verify</button>`;
+              actionBtn += ` <button onclick="resendVerification(${safeId})" class="admin-btn" style="margin-left:5px;">Resend Verify</button>`;
           }
             
           tbody.innerHTML += `
             <tr>
-              <td>${u.id}</td>
-              <td>${u.username}</td>
-              <td>${u.email}</td>
+              <td>${safeId}</td>
+              <td>${escapeHtml(u.username)}</td>
+              <td>${escapeHtml(u.email)}</td>
               <td>${status}</td>
               <td>${actionBtn}</td>
             </tr>
@@ -854,12 +864,12 @@
         
         const emList = document.getElementById('bannedEmailsList');
         emList.innerHTML = emData.emails.map(e => `
-          <li>${e} <button onclick="removeBannedEmail('${e}')" class="admin-btn" style="padding:4px 8px;font-size:12px;">Unblock</button></li>
+          <li>${escapeHtml(e)} <button data-email="${escapeHtml(e)}" onclick="removeBannedEmail(this.dataset.email)" class="admin-btn" style="padding:4px 8px;font-size:12px;">Unblock</button></li>
         `).join('');
         
         const ipList = document.getElementById('bannedIpsList');
         ipList.innerHTML = ipData.ips.map(ip => `
-          <li>${ip} <button onclick="removeBannedIp('${ip}')" class="admin-btn" style="padding:4px 8px;font-size:12px;">Unblock</button></li>
+          <li>${escapeHtml(ip)} <button data-ip="${escapeHtml(ip)}" onclick="removeBannedIp(this.dataset.ip)" class="admin-btn" style="padding:4px 8px;font-size:12px;">Unblock</button></li>
         `).join('');
       } catch(e) { console.error('Fetch Bans Error:', e); }
     }

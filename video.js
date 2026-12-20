@@ -7,6 +7,7 @@ import { generateSubtitles } from "./utility/subtitle.js";
 import { uploadToStorage, downloadFromStorage } from "./utility/storage.js";
 import { runAutoSync } from "./utility/autoSync.js";
 import { VIDEO_DEFAULTS, ALLOWED_FONT_CHARS, PATHS } from "./utility/config.js";
+import { validateSafeUrl } from "./utility/validation.js";
 import fs from "fs";
 import * as mm from "music-metadata";
 import path from "path";
@@ -347,15 +348,34 @@ export async function generatePartialVideo(
   let audioPath, textPath, durationsFile;
 
   if (audioSource === 'custom') {
+    if (!customAudioPath || typeof customAudioPath !== 'string') {
+      throw new Error('Invalid custom audio path.');
+    }
     if (customAudioPath.startsWith('uploads/')) {
+      if (customAudioPath.includes('..')) {
+        throw new Error('Path traversal detected: Invalid cloud audio key.');
+      }
       progressCallback({ step: 'Downloading Audio from Cloud', percent: 5 });
       const localTempAudio = path.join(jobTempDir, path.basename(customAudioPath));
       await downloadFromStorage(customAudioPath, localTempAudio);
       audioPath = localTempAudio;
       customAudioPath = localTempAudio;
     } else {
-      if (!fs.existsSync(customAudioPath)) throw new Error(`Audio missing: ${customAudioPath}`);
-      audioPath = customAudioPath;
+      const resolvedAudio = path.resolve(customAudioPath);
+      const allowedAudioRoots = [
+        path.resolve('Data/audio'),
+        path.resolve('Data/temp'),
+        path.resolve(jobTempDir)
+      ];
+      const isAllowedAudio = allowedAudioRoots.some(
+        root => resolvedAudio.startsWith(root + path.sep) || resolvedAudio === root
+      );
+      if (!isAllowedAudio) {
+        throw new Error('Path traversal detected: Access to local audio file is forbidden');
+      }
+      if (!fs.existsSync(resolvedAudio)) throw new Error(`Audio missing: ${customAudioPath}`);
+      audioPath = resolvedAudio;
+      customAudioPath = resolvedAudio;
     }
 
     progressCallback({ step: 'Fetching text data', percent: 10 });
@@ -507,6 +527,10 @@ async function fetchAudioAndText(surahNumber, startVerse, endVerse, edition, tra
     const fileName = `${pad3(surahNumber)}.mp3`;
     const baseUrl = edition.endsWith('/') ? edition : `${edition}/`;
     const fullUrl = `${baseUrl}${fileName}`;
+    const ssrfError = await validateSafeUrl(fullUrl);
+    if (ssrfError) {
+      throw new Error(`Unsafe audio URL rejected: ${ssrfError}`);
+    }
     const tempFullAudio = path.join(jobTempDir, `${Date.now()}_${fileName}`);
     console.log(`[Audio] Downloading from: ${fullUrl}`);
 
