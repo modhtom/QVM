@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import {
     createUser, findUserByUsername, findUserByEmail, findUserById,
     createAuthToken, findAuthToken, deleteAuthTokensForUser, verifyUserEmail, updateUserPassword,
-    deleteUser
+    deleteUser, getBannedEmails
 } from './db.js';
 import { generateToken, authenticateToken } from './auth.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from './email.js';
@@ -32,6 +32,11 @@ router.post('/register', async (req, res) => {
         }
         if (await findUserByEmail(email)) {
             return res.status(409).json({ error: 'Email already registered' });
+        }
+
+        const bannedEmails = await getBannedEmails();
+        if (bannedEmails.includes(email.toLowerCase())) {
+            return res.status(403).json({ error: 'Registration is not allowed for this email address.' });
         }
 
         const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
@@ -72,6 +77,15 @@ router.post('/login', async (req, res) => {
         const validPassword = await bcrypt.compare(password, user.passwordHash);
         if (!validPassword) {
             return res.status(401).json({ error: 'Invalid username or password' });
+        }
+
+        if (user.isBanned === 1) {
+            return res.status(403).json({ error: 'This account has been suspended.' });
+        }
+        const ENFORCEMENT_DATE = new Date('2026-07-25T00:00:00Z');
+        const userCreatedAt = new Date(user.createdAt + 'Z');
+        if (user.isVerified === 0 && userCreatedAt > ENFORCEMENT_DATE) {
+            return res.status(403).json({ error: 'Please verify your email address to log in. Check your inbox.' });
         }
 
         const token = generateToken(user);
@@ -151,6 +165,35 @@ router.get('/verify-email', async (req, res) => {
     } catch (error) {
         console.error('Verification error:', error);
         res.status(500).send('Internal server error');
+    }
+});
+
+router.post('/resend-verification', async (req, res) => {
+    try {
+        const { email } = req.body;
+        if (!email) return res.status(400).json({ error: 'Email is required' });
+
+        const user = await findUserByEmail(email);
+        if (!user) {
+            return res.json({ message: 'If an account with that email exists and is unverified, a new link has been sent.' });
+        }
+
+        if (user.isVerified) {
+            return res.status(400).json({ error: 'Email is already verified.' });
+        }
+
+        const verificationToken = crypto.randomBytes(32).toString('hex');
+        const expiresAtDate = new Date(Date.now() + 24 * 60 * 60 * 1000);
+
+        await deleteAuthTokensForUser(user.id, 'verify');
+        await createAuthToken(user.id, verificationToken, 'verify', expiresAtDate);
+
+        sendVerificationEmail(user.email, verificationToken).catch(err => console.error(err));
+
+        res.json({ message: 'If an account with that email exists and is unverified, a new link has been sent.' });
+    } catch (error) {
+        console.error('Resend verification error:', error);
+        res.status(500).json({ error: 'Failed to process request.' });
     }
 });
 

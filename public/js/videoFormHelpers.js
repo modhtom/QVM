@@ -4,6 +4,33 @@ import { pollJobStatus } from './modules/api/api.js';
 const getVal = (id) => document.getElementById(id)?.value;
 const getChk = (id) => document.getElementById(id)?.checked;
 
+let isSubmittingVideo = false;
+
+export async function withSubmitLock(eventOrBtn, fn) {
+    if (isSubmittingVideo) return;
+    isSubmittingVideo = true;
+
+    const btn = (typeof HTMLButtonElement !== 'undefined' && eventOrBtn instanceof HTMLButtonElement)
+        ? eventOrBtn
+        : (eventOrBtn?.currentTarget || eventOrBtn?.target?.closest?.('button') || document.querySelector('.page.active .create-btn'));
+
+    const originalHtml = btn?.innerHTML;
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin" style="margin-left: 8px;"></i> جاري المعالجة...';
+    }
+
+    try {
+        return await fn();
+    } finally {
+        isSubmittingVideo = false;
+        if (btn) {
+            btn.disabled = false;
+            if (originalHtml !== undefined) btn.innerHTML = originalHtml;
+        }
+    }
+}
+
 export async function uploadAudioFile(audioFile) {
     const formData = new FormData();
     formData.append('audio', audioFile);

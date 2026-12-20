@@ -48,18 +48,21 @@ export function initMain() {
       const formData = VideoState.get();
       const event = {
         preventDefault: () => { },
+        currentTarget: autoSyncPartBtn,
         detail: formData
       };
-      handlePartialVideoSubmit(event);
+      await handlePartialVideoSubmit(event);
     });
   }
 
   if (autoSyncFullBtn) {
     autoSyncFullBtn.addEventListener('click', async (e) => {
       e.preventDefault();
+      if (autoSyncFullBtn.disabled) return;
       const customAudio = document.getElementById("customAudioFull").files[0];
       if (!customAudio) return alert("يرجى رفع ملف صوتي أولاً");
 
+      autoSyncFullBtn.disabled = true;
       const surahNum = document.getElementById("fullSurahNumberCustom").value;
       let endVerse;
       try {
@@ -69,6 +72,8 @@ export function initMain() {
       } catch (err) {
         console.warn("Could not fetch surah length, defaulting to 1");
         endVerse = 1;
+      } finally {
+        autoSyncFullBtn.disabled = false;
       }
 
       VideoState.set({
@@ -91,8 +96,9 @@ export function initMain() {
       });
 
       const formData = VideoState.get();
-      handleFullVideoSubmit({
+      await handleFullVideoSubmit({
         preventDefault: () => { },
+        currentTarget: autoSyncFullBtn,
         detail: formData
       });
     });

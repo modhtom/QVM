@@ -147,11 +147,13 @@ export async function finishSyncAndGenerateVideo() {
     verseTimings[verseTimings.length - 1].end = audioPlayer.duration;
   }
 
+  const finishBtn = document.getElementById('finishSyncBtn');
   const { isFullSurah, surahNumber, startVerse, endVerse, edition, color, size, useCustomBackground, videoNumber, crop } = window.tempVideoFormData;
 
   if (isFullSurah) {
-    handleFullVideoSubmit({
+    await handleFullVideoSubmit({
       preventDefault: () => { },
+      currentTarget: finishBtn,
       detail: {
         customAudioFile: customAudioFile,
         userVerseTimings: verseTimings,
@@ -162,12 +164,12 @@ export async function finishSyncAndGenerateVideo() {
         useCustomBackground: useCustomBackground,
         videoNumber: videoNumber,
         crop: crop,
-        userVerseTimings: verseTimings
       }
     });
   } else {
-    handlePartialVideoSubmit({
+    await handlePartialVideoSubmit({
       preventDefault: () => { },
+      currentTarget: finishBtn,
       detail: {
         customAudioFile: customAudioFile,
         userVerseTimings: verseTimings,
@@ -180,7 +182,6 @@ export async function finishSyncAndGenerateVideo() {
         useCustomBackground: useCustomBackground,
         videoNumber: videoNumber,
         crop: crop,
-        userVerseTimings: verseTimings
       }
     });
   }

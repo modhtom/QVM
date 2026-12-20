@@ -15,7 +15,15 @@ export async function sendWebhookNotification(event, payload) {
       payload
     };
 
-    if (webhookUrl.includes('discord.com/api/webhooks')) {
+    if (webhookUrl.includes('hooks.slack.com') || webhookUrl.includes('slack.com/services/')) {
+      postData = {
+        text: `*System Event: ${event}*\n*Timestamp:* ${new Date().toISOString()}\n\`\`\`json\n${JSON.stringify(payload, null, 2)}\n\`\`\``
+      };
+    } else if (
+      webhookUrl.includes('discord.com/api/webhooks') ||
+      webhookUrl.includes('/api/webhooks/') ||
+      webhookUrl.includes('/webhooks/')
+    ) {
       const colorMap = {
         'SERVER_STARTED': 3066993, // Green
         'API_ERROR': 15158332,     // Red
@@ -40,7 +48,9 @@ export async function sendWebhookNotification(event, payload) {
       timeout: 5000
     });
     logger.info(`Webhook sent for event: ${event}`);
+    console.log(`Webhook sent: ${postData || event} to ${webhookUrl}.`);
   } catch (error) {
     logger.error(`Failed to send webhook for event ${event}: ${error.message}`);
+    console.error(`Failed to send webhook for event ${event}: ${error.message}`);
   }
 }

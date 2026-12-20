@@ -532,11 +532,14 @@ app.post('/upload-background', authenticateToken, uploadLimiter, uploadBackgroun
 
   try {
     await uploadToStorage(localPath, r2Key, req.file.mimetype);
-    fs.unlinkSync(localPath);
     res.json({ backgroundPath: r2Key, isRemote: true });
   } catch (error) {
     console.error("R2 Upload Failed:", error);
     res.status(500).json({ error: "Failed to upload background" });
+  } finally {
+    if (fs.existsSync(localPath)) {
+      fs.unlinkSync(localPath);
+    }
   }
 });
 
@@ -549,12 +552,15 @@ app.post('/upload-audio', authenticateToken, uploadLimiter, uploadAudio.single('
 
   try {
     await uploadToStorage(localPath, r2Key, req.file.mimetype);
-    fs.unlinkSync(localPath);
     console.log('Audio moved to cloud:', r2Key);
     res.json({ audioPath: r2Key, isRemote: true });
   } catch (error) {
     console.error("R2 Upload Failed:", error);
     res.status(500).json({ error: "Failed to upload audio to cloud" });
+  } finally {
+    if (fs.existsSync(localPath)) {
+      fs.unlinkSync(localPath);
+    }
   }
 });
 
@@ -567,8 +573,27 @@ app.get('/api/metadata', (req, res) => {
   }
 });
 
+const isClientAbortError = (err, req) => {
+  if (req?.aborted || err?.type === 'request.aborted') return true;
+  if (err?.code === 'ECONNABORTED' || err?.code === 'ECONNRESET') return true;
+  const msg = err?.message || '';
+  if (msg === 'Request aborted' || msg === 'Request closed') return true;
+  if (req?.destroyed && !req?.complete && msg === 'Unexpected end of form') return true;
+  return false;
+};
+
 app.use((err, req, res, _next) => {
+  if (isClientAbortError(err, req)) {
+    logger.warn(`Client aborted request on ${req.path} (${req.ip}): ${err.message}`);
+    if (!res.headersSent && !res.writableEnded) {
+      return res.status(499).json({ error: 'Request aborted' });
+    }
+    return;
+  }
   recordError();
+  if (res.headersSent) {
+    return _next(err);
+  }
   if (err instanceof multer.MulterError) {
     logger.warn(`Upload error (${req.ip}): ${err.message}`);
     return res.status(400).json({ error: `Upload error: ${err.message}` });

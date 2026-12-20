@@ -4,8 +4,11 @@ import { app } from '../../../index.js';
 import * as db from '../../../utility/db.js';
 import * as storage from '../../../utility/storage.js';
 import * as data from '../../../utility/data.js';
+import * as webhooks from '../../../utility/webhooks.js';
+import { logger } from '../../../utility/logger.js';
 import { generateToken } from '../../../utility/auth.js';
 import fs from 'fs';
+import http from 'http';
 import axios from 'axios';
 import express from 'express';
 
@@ -50,6 +53,10 @@ vi.mock('../../../utility/data.js', () => ({
 
 vi.mock('../../../utility/logger.js', () => ({
     logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+}));
+
+vi.mock('../../../utility/webhooks.js', () => ({
+    sendWebhookNotification: vi.fn(() => Promise.resolve())
 }));
 
 const validToken = generateToken({ id: 1, username: 'testuser' });
@@ -211,6 +218,71 @@ describe('Index.js E2E API Tests', () => {
                 .attach('backgroundFile', Buffer.from('fake'), 'test.mp4');
             expect(res.status).toBe(200);
             expect(storage.uploadToStorage).toHaveBeenCalled();
+        });
+
+        it('should clean up temp background file when cloud upload fails', async () => {
+            let capturedLocalPath = null;
+            vi.mocked(storage.uploadToStorage).mockImplementationOnce(async (localPath) => {
+                capturedLocalPath = localPath;
+                throw new Error('R2 failure');
+            });
+
+            const res = await request(app).post('/upload-background')
+                .set('Authorization', `Bearer ${validToken}`)
+                .attach('backgroundFile', Buffer.from('fake'), 'cleanup_test.mp4');
+
+            expect(res.status).toBe(500);
+            expect(capturedLocalPath).toBeTruthy();
+            expect(fs.existsSync(capturedLocalPath)).toBe(false);
+        });
+
+        it('should not fire GLOBAL_ERROR webhook when client aborts /upload-background mid-upload', async () => {
+            const server = app.listen(0);
+            const { port } = server.address();
+
+            try {
+                await new Promise((resolve) => {
+                    const boundary = '----TestAbortBoundary12345';
+                    const req = http.request({
+                        hostname: '127.0.0.1',
+                        port,
+                        path: '/upload-background',
+                        method: 'POST',
+                        headers: {
+                            'Authorization': `Bearer ${validToken}`,
+                            'Content-Type': `multipart/form-data; boundary=${boundary}`,
+                            'Transfer-Encoding': 'chunked',
+                        },
+                    });
+
+                    req.on('error', () => {});
+
+                    req.write(
+                        `--${boundary}\r\n` +
+                        `Content-Disposition: form-data; name="backgroundFile"; filename="aborted.mp4"\r\n` +
+                        `Content-Type: video/mp4\r\n\r\n` +
+                        `partial-video-bytes`
+                    );
+
+                    setTimeout(() => {
+                        req.destroy();
+                        setTimeout(resolve, 60);
+                    }, 30);
+                });
+
+                expect(webhooks.sendWebhookNotification).not.toHaveBeenCalledWith(
+                    'GLOBAL_ERROR',
+                    expect.anything()
+                );
+                expect(logger.error).not.toHaveBeenCalledWith(
+                    expect.stringContaining('Unhandled Request Error')
+                );
+                expect(logger.warn).toHaveBeenCalledWith(
+                    expect.stringContaining('Client aborted request on /upload-background')
+                );
+            } finally {
+                await new Promise((resolve) => server.close(resolve));
+            }
         });
 
         it('should successfully upload valid audio', async () => {
